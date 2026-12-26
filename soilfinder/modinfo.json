@@ -1,0 +1,16 @@
+{
+  "type": "code",
+  "modid": "soilfinder",
+  "name": "Fertile Soil Finder",
+  "authors": [
+    "Chissi123"
+  ],
+  "description": "Shows the compass direction and distance to the nearest high fertility soil and adds map waypoints. Alt+F toggles.",
+  "version": "1.1.0",
+  "side": "Client",
+  "requiredOnClient": false,
+  "requiredOnServer": false,
+  "dependencies": {
+    "game": "1.22.0"
+  }
+}
