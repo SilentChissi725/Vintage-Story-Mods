@@ -1,0 +1,12 @@
+{
+  "type": "code",
+  "modid": "seasonhold",
+  "name": "Season Hold",
+  "version": "1.2.0",
+  "authors": [ "Made with Claude" ],
+  "description": "Holds the season while too few players are online. Days and nights, crops, animals and machines keep running.",
+  "side": "Universal",
+  "requiredOnClient": true,
+  "requiredOnServer": true,
+  "dependencies": { "game": "1.22.7" }
+}

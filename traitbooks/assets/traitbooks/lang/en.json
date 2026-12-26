@@ -1,0 +1,16 @@
+{
+  "item-traitbook": "Blank Trait Book",
+  "item-curebook": "Manual of Self-Improvement",
+  "book-title": "Trait Book: {0}",
+  "teaches": "Permanently teaches: {0}",
+  "help-read": "Hold to read",
+  "curebook-desc": "Removes one negative trait for good. Press F to choose which.",
+  "will-remove": "Will remove: {0}",
+  "remove-choice": "Remove {0} ({1})",
+  "nothing-to-remove": "You have no negative traits left to remove.",
+  "already-known": "You already have the trait {0}.",
+  "owned": "You already have this trait.",
+  "blank": "The pages of this book are blank.",
+  "learned": "You have learned the trait {0}.",
+  "removed": "You are rid of the trait {0}."
+}
