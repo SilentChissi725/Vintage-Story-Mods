@@ -88,6 +88,19 @@ namespace SeasonHold
                         ServerTick(0);
                         return TextCommandResult.Success("Saved. " + Status());
                     })
+                .EndSubCommand()
+                .BeginSubCommand("stopspoilage")
+                    .WithDescription("Whether food stops spoiling while the season is held (on or off)")
+                    .RequiresPrivilege(Privilege.controlserver)
+                    .WithArgs(parsers.Bool("on/off"))
+                    .HandleWith(args =>
+                    {
+                        config.StopFoodSpoilage = (bool)args[0];
+                        sapi.StoreModConfig(config, ConfigFile);
+                        ServerTick(0);
+                        foreach (var p in sapi.World.AllOnlinePlayers) SendTo(p as IServerPlayer);
+                        return TextCommandResult.Success("Saved. " + Status());
+                    })
                 .EndSubCommand();
         }
 
@@ -156,7 +169,8 @@ namespace SeasonHold
             string monthName = new[] { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }[month];
             string note = SeasonsEnabled() ? "" : " This world is set to a single fixed season, so holding has no effect.";
             return $"Season: {(clock.Held ? "ON HOLD" : "moving")}. Season date: day {day} of {monthName}. " +
-                   $"Players online: {PlayingCount()}, needed: {config.MinimumPlayers}. Days held so far: {clock.OffsetDays}." + note;
+                   $"Players online: {PlayingCount()}, needed: {config.MinimumPlayers}. Days held so far: {clock.OffsetDays}. " +
+                   $"Food during a hold: {(config.StopFoodSpoilage ? "does not spoil" : "spoils normally")}." + note;
         }
 
         // ---- food that was not loaded (or whose owner was offline) while the season was held

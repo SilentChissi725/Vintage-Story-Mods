@@ -55,25 +55,25 @@ namespace WaterTypeHud
         string lastCode;
 
         // red, green, blue, alpha (0 to 1)
-        static readonly double[] RapidsColor = { 1.0, 0.6, 0.0, 1.0 };    // orange
-        static readonly double[] WaterColor  = { 0.45, 0.8, 1.0, 1.0 };   // light blue
+        static readonly double[] RapidsColor = { 0.45, 0.8, 1.0, 1.0 };   // light blue
+        static readonly double[] WaterColor  = { 1.0, 1.0, 1.0, 1.0 };    // white
         static readonly double[] SaltColor   = { 0.35, 1.0, 0.7, 1.0 };   // sea green
         static readonly double[] HotColor    = { 1.0, 0.35, 0.35, 1.0 };  // red
         static readonly double[] OtherColor  = { 1.0, 1.0, 1.0, 1.0 };    // white
 
         public HudWaterInfo(ICoreClientAPI capi) : base(capi)
         {
-            ElementBounds dialog = ElementBounds.Fixed(EnumDialogArea.CenterTop, 0, 110, 440, 76);
-            ElementBounds back = ElementBounds.Fixed(0, 0, 440, 76);
-            ElementBounds title = ElementBounds.Fixed(0, 10, 440, 34);
-            ElementBounds detail = ElementBounds.Fixed(0, 48, 440, 22);
+            ElementBounds dialog = ElementBounds.Fixed(EnumDialogArea.CenterTop, 0, 110, 300, 48);
+            ElementBounds back = ElementBounds.Fixed(0, 0, 300, 48);
+            ElementBounds title = ElementBounds.Fixed(0, 6, 300, 22);
+            ElementBounds detail = ElementBounds.Fixed(0, 28, 300, 16);
 
             CairoFont titleFont = CairoFont.WhiteSmallText()
-                .WithFontSize(26)
+                .WithFontSize(16)
                 .WithWeight(Cairo.FontWeight.Bold)
                 .WithStroke(new double[] { 0, 0, 0, 1 }, 2)
                 .WithOrientation(EnumTextOrientation.Center);
-            CairoFont detailFont = CairoFont.WhiteSmallText().WithOrientation(EnumTextOrientation.Center);
+            CairoFont detailFont = CairoFont.WhiteSmallText().WithFontSize(12).WithOrientation(EnumTextOrientation.Center);
 
             SingleComposer = capi.Gui.CreateCompo("watertypehud", dialog)
                 .AddShadedDialogBG(back, false)
