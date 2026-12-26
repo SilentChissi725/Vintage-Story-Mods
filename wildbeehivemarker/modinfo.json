@@ -1,0 +1,12 @@
+{
+  "type": "code",
+  "modid": "wildbeehivemarker",
+  "name": "Wild Beehive Marker",
+  "authors": [ "Chissi123" ],
+  "description": "Adds a yellow map waypoint for each wild beehive you come near. Your own skeps are ignored.",
+  "version": "1.0.0",
+  "side": "Client",
+  "requiredOnClient": false,
+  "requiredOnServer": false,
+  "dependencies": { "game": "1.22.0" }
+}

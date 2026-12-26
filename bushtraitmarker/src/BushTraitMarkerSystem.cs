@@ -49,6 +49,9 @@ namespace BushTraitMarker
         // bushes with all of these (and a color mark) also get a map waypoint
         public bool Waypoints = true;
         public string[] WaypointTraits = { "heavybearer", "strongrooted" };
+        // Bushes grown from cuttings, and the cuttings themselves. Off: only wild bushes are marked
+        public bool HighlightPlanted = false;
+        public bool WaypointsForPlanted = false;
         public int Radius = 32;                      // blocks, horizontal
         public string AvailableTraits = "Good: heavybearer, thickskinnedfruit, strongrooted, strongclusteredberries. "
             + "Bad: shybearer, thinskinnedfruit, weakrooted, weakclusteredberries.";
@@ -121,6 +124,8 @@ namespace BushTraitMarker
         string configStamp;
         bool configError;
         bool[] isBush;              // indexed by block id
+        bool[] isPlanted;           // indexed by block id
+        bool configSaved;
         MethodInfo highlightMethod;
         Type posListType, intListType;
 
@@ -136,12 +141,13 @@ namespace BushTraitMarker
         {
             int count = capi.World.Blocks.Count;
             isBush = new bool[count + 1];
+            isPlanted = new bool[count + 1];
             int found = 0;
             for (int i = 0; i < count; i++)
             {
                 Block b = capi.World.Blocks[i];
                 if (b == null || b.Code == null || b.BlockId >= isBush.Length) continue;
-                if (IsFruitingBush(b)) { isBush[b.BlockId] = true; found++; }
+                if (IsFruitingBush(b)) { isBush[b.BlockId] = true; isPlanted[b.BlockId] = IsPlanted(b); found++; }
             }
 
             foreach (MethodInfo m in typeof(IWorldAccessor).GetMethods())
@@ -183,18 +189,29 @@ namespace BushTraitMarker
             return false;
         }
 
+        // The game uses separate blocks: "wild" for natural bushes, "grown" for ones that came from a cutting
+        static bool IsPlanted(Block b)
+        {
+            if (Array.IndexOf(b.Code.Path.Split('-'), "grown") >= 0) return true;
+            if (b.BlockBehaviors != null)
+                foreach (BlockBehavior bh in b.BlockBehaviors)
+                    if (bh.GetType().Name == "BlockBehaviorFruitingBushCutting") return true;
+            if (b.BlockEntityBehaviors != null)
+                foreach (BlockEntityBehaviorType t in b.BlockEntityBehaviors)
+                    if (t.Name != null && t.Name.Contains("FruitingBushCutting")) return true;
+            return false;
+        }
+
         // Re-reads the file every few seconds, so edits apply without restarting
         void ReloadConfig(float dt)
         {
             try
             {
                 BushConfig loaded = capi.LoadModConfig<BushConfig>(ConfigFile);
-                if (loaded == null)
-                {
-                    loaded = new BushConfig();
-                    capi.StoreModConfig<BushConfig>(loaded, ConfigFile);
-                }
+                if (loaded == null) loaded = new BushConfig();
                 if (loaded.Tiers == null) loaded.Tiers = new Tier[0];
+                // once per session, so settings added by an update show up in the file
+                if (!configSaved) { capi.StoreModConfig<BushConfig>(loaded, ConfigFile); configSaved = true; }
                 config = loaded;
                 configError = false;
 
@@ -278,15 +295,21 @@ namespace BushTraitMarker
             {
                 int id = acc.GetBlockId(x, y, z);
                 if (id <= 0 || id >= isBush.Length || !isBush[id]) continue;
+                bool planted = isPlanted[id];
+                if (planted && !config.HighlightPlanted && !config.WaypointsForPlanted) continue;
 
                 BlockPos pos = new BlockPos(x, y, z);
                 string[] traits = ReadTraits(pos);
                 int tier = TraitFilter.FindTier(traits, tiers);
                 if (tier < 0) continue;
 
-                posList.Add(pos);
-                colList.Add(ColorOf(tiers[tier]));
+                if (!planted || config.HighlightPlanted)
+                {
+                    posList.Add(pos);
+                    colList.Add(ColorOf(tiers[tier]));
+                }
 
+                if (planted && !config.WaypointsForPlanted) continue;
                 if (!config.Waypoints || waypointSent || !TraitFilter.HasAll(traits, config.WaypointTraits)) continue;
                 string name = "Bush: " + tiers[tier].Name;
                 if (waypoints.Has(name, x, z, 16)) continue;   // one marker per group of bushes
