@@ -1,0 +1,16 @@
+{
+  "type": "code",
+  "modid": "tradermarker",
+  "name": "Trader Marker",
+  "authors": [
+    "Chissi123"
+  ],
+  "description": "Adds an orange house waypoint, named after the trader type, for each trader you come near.",
+  "version": "1.0.0",
+  "side": "Client",
+  "requiredOnClient": false,
+  "requiredOnServer": false,
+  "dependencies": {
+    "game": "1.22.0"
+  }
+}

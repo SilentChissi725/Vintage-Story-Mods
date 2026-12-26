@@ -1,0 +1,16 @@
+{
+  "type": "code",
+  "name": "Water Type Hud",
+  "modid": "watertypehud",
+  "version": "1.1.0",
+  "description": "Shows whether the water you look at is rapids or regular, source or flowing.",
+  "side": "Client",
+  "dependencies": {
+    "game": ""
+  },
+  "authors": [
+    "Chissi123"
+  ],
+  "requiredOnClient": false,
+  "requiredOnServer": false
+}
