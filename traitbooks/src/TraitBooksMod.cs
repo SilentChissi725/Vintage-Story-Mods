@@ -24,6 +24,8 @@ namespace TraitBooks
         public string[] TraderTypes = { "treasurehunter" };
         /// <summary>Trait codes that should never be sold.</summary>
         public string[] NeverSell = Array.Empty<string>();
+        /// <summary>Traits without stats that do more than unlock recipes. Sold even when recipes are open to every class.</summary>
+        public string[] AlwaysSell = { "technical" };
         /// <summary>Used by the mod to update old settings. Leave as it is.</summary>
         public int ConfigVersion = 0;
     }
@@ -76,11 +78,17 @@ namespace TraitBooks
         public List<string> Negatives(Entity player) =>
             Effective(player).Where(c => GetTrait(c)?.Type == EnumTraitType.Negative).ToList();
 
-        /// <summary>Positive traits, plus neutral ones that only unlock recipes.</summary>
+        /// <summary>
+        /// Positive traits, plus neutral ones that only unlock recipes. When the world lets every class craft everything
+        /// (classExclusiveRecipes false), traits that only unlock recipes are useless, so they are left out.
+        /// </summary>
         public List<string> Sellable() => chars.traits
             .Where(t => t?.Code != null && !config.NeverSell.Contains(t.Code) &&
                         (t.Type == EnumTraitType.Positive || (t.Type == EnumTraitType.Mixed && (t.Attributes == null || t.Attributes.Count == 0))))
+            .Where(t => TraitMath.WorthSelling(t.Attributes?.Count ?? 0, ClassRecipes(), config.AlwaysSell.Contains(t.Code)))
             .Select(t => t.Code).Distinct().ToList();
+
+        bool ClassRecipes() => api.World.Config.GetBool("classExclusiveRecipes", true);
 
         // ---------------------------------------------------------------- learning and removing (server)
 
@@ -174,6 +182,7 @@ namespace TraitBooks
             }
             config.TraderTypes ??= Array.Empty<string>();
             config.NeverSell ??= Array.Empty<string>();
+            config.AlwaysSell ??= Array.Empty<string>();
             api.StoreModConfig(config, ConfigFile);
 
             foreach (var other in new[] { "traitacquirer", "traitacquirermoddedclasses", "traitacquirercoral" })
@@ -323,7 +332,7 @@ namespace TraitBooks
                 .WithDescription("Trait Books admin tools")
                 .RequiresPrivilege(Privilege.controlserver)
                 .BeginSubCommand("list").WithDescription("All traits that can be sold as books")
-                    .HandleWith(_ => TextCommandResult.Success("Sold as books: " + string.Join(", ", Sellable())))
+                    .HandleWith(_ => TextCommandResult.Success("Sold as books: " + string.Join(", ", Sellable()) + (ClassRecipes() ? "" : ". Recipe-only traits are left out because every class can craft everything in this world.")))
                 .EndSubCommand()
                 .BeginSubCommand("show").WithDescription("A player's current traits").WithArgs(parsers.OnlinePlayer("player"))
                     .HandleWith(a =>

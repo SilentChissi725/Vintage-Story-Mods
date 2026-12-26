@@ -2,7 +2,7 @@
   "type": "code",
   "modid": "traitbooks",
   "name": "Trait Books",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "authors": [ "Made with Claude" ],
   "description": "Treasure hunters sell books that permanently teach positive traits from any class, and manuals that remove your class's negative traits.",
   "side": "Universal",

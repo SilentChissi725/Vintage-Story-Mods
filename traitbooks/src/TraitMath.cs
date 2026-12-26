@@ -15,6 +15,8 @@ namespace TraitBooks
             return result;
         }
 
+        public static bool WorthSelling(int statCount, bool classRecipes, bool always) => statCount > 0 || classRecipes || always;
+
         /// <summary>Adds up the same stat across traits. The base game keeps only the last one.</summary>
         public static Dictionary<string, float> SumStats(IEnumerable<IEnumerable<KeyValuePair<string, double>>> traits, ICollection<string> multiplied)
         {
