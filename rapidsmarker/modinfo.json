@@ -1,0 +1,12 @@
+{
+  "type": "code",
+  "modid": "rapidsmarker",
+  "name": "Rapids Marker",
+  "authors": [ "Chissi123" ],
+  "description": "Adds a light blue map waypoint at the source block of each rapids stream you come near.",
+  "version": "1.0.0",
+  "side": "Client",
+  "requiredOnClient": false,
+  "requiredOnServer": false,
+  "dependencies": { "game": "1.22.0" }
+}
