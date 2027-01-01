@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ChissiMarkers;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
@@ -8,6 +9,8 @@ namespace RapidsMarker
 {
     public class RapidsConfig
     {
+        public bool Markers = true;
+        public bool RemoveOldMarkers = true;
         public int Radius = 100;            // blocks, only in areas your game has loaded
         public string Color = "#73CCFF";
         public string Icon = "circle";      // any map icon name
@@ -25,7 +28,7 @@ namespace RapidsMarker
 
         ICoreClientAPI capi;
         RapidsConfig config = new RapidsConfig();
-        Waypoints waypoints;
+        MarkerBook markers;
         string icon = "circle", color = "#73CCFF";
         readonly HashSet<int> sources = new HashSet<int>();                 // block ids
         readonly Dictionary<Vec3i, long> scanned = new Dictionary<Vec3i, long>();
@@ -46,11 +49,15 @@ namespace RapidsMarker
                     api.Logger.Warning("[rapidsmarker] this game has no rapids source block, nothing to mark");
                     return;
                 }
-                icon = FindIcon(config.Icon);
-                color = CheckColor(config.Color);
-                waypoints = new Waypoints(api, "rapidsmarker");
+                icon = MapIcons.Find(api, config.Icon);
+                color = MapIcons.Color(config.Color, "#73CCFF");
+                markers = new MarkerBook(api, "rapidsmarker");
+                new MarkerSettings(api, "rapidsmarker", "Rapids").Standard(markers, "rapids", "rapids sources", "the source is gone",
+                    () => config.Markers, SetMarkers,
+                    () => config.RemoveOldMarkers, on => { config.RemoveOldMarkers = on; SaveConfig(); });
                 api.Event.RegisterGameTickListener(Scan, 100);
                 api.Event.RegisterGameTickListener(AddNext, 1500);          // spaced out, so chat isn't flooded
+                api.Event.RegisterGameTickListener(CheckOldMarkers, 2000);
             };
         }
 
@@ -61,8 +68,8 @@ namespace RapidsMarker
         {
             try
             {
-                config = capi.LoadModConfig<RapidsConfig>(ConfigFile);
-                if (config == null) capi.StoreModConfig(config = new RapidsConfig(), ConfigFile);
+                config = capi.LoadModConfig<RapidsConfig>(ConfigFile) ?? new RapidsConfig();
+                SaveConfig();       // so settings added by an update show up in the file
             }
             catch (Exception e)
             {
@@ -71,28 +78,20 @@ namespace RapidsMarker
             }
         }
 
-        string FindIcon(string wanted)
-        {
-            foreach (IAsset asset in capi.Assets.GetMany("textures/icons/worldmap/", null, false))
-            {
-                string name = asset.Name.Split('.')[0];
-                int dash = name.IndexOf('-');
-                if (dash > 0 && int.TryParse(name.Substring(0, dash), out _)) name = name.Substring(dash + 1);
-                if (name == wanted) return wanted;
-            }
-            return "circle";
-        }
+        void SaveConfig() => capi.StoreModConfig(config, ConfigFile);
 
-        static string CheckColor(string hex)
+        void SetMarkers(bool on)
         {
-            hex = (hex ?? "").TrimStart('#');
-            return hex.Length == 6 && int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out _) ? "#" + hex : "#73CCFF";
+            config.Markers = on;
+            SaveConfig();
+            scanned.Clear();        // look at everything again
+            found.Clear();
         }
 
         void Scan(float dt)
         {
             var player = capi.World.Player;
-            if (player?.Entity == null) return;
+            if (player?.Entity == null || !config.Markers) return;
             var acc = capi.World.BlockAccessor;
             BlockPos p = player.Entity.Pos.AsBlockPos;
             if (p.dimension != 0) return;
@@ -139,10 +138,34 @@ namespace RapidsMarker
             while (found.Count > 0)
             {
                 BlockPos pos = found.Dequeue();
-                if (waypoints.Has(MarkerName, pos.X, pos.Z, near)) continue;
-                waypoints.Add(MarkerName, pos.X, pos.Y, pos.Z, icon, color);
+                if (markers.Has(MarkerName, pos.X, pos.Z, near)) continue;
+                markers.Add(MarkerName, pos.X, pos.Y, pos.Z, icon, color);
                 return;
             }
+        }
+
+        void CheckOldMarkers(float dt)
+        {
+            if (!config.RemoveOldMarkers) return;
+            int near = GameMath.Clamp(config.GroupDistance, 1, 64);
+            foreach (Placed p in markers.Near(GameMath.Clamp(config.Radius, 8, 256)))
+            {
+                int y = markers.HeightOf(p);
+                if (y < 0 || !MarkerBook.Loaded(capi, p.X - near, p.X + near, y - 8, y + 8, p.Z - near, p.Z + near)) continue;
+                markers.Report(p, SourceNear(p.X, y, p.Z, near), 3);
+            }
+        }
+
+        bool SourceNear(int px, int py, int pz, int near)
+        {
+            var acc = capi.World.BlockAccessor;
+            BlockPos pos = new BlockPos(0);
+            if (sources.Contains(acc.GetBlock(pos.Set(px, py, pz), BlockLayersAccess.Fluid).Id)) return true;
+            for (int y = Math.Max(0, py - 8); y <= Math.Min(acc.MapSizeY - 1, py + 8); y++)
+            for (int x = px - near; x <= px + near; x++)
+            for (int z = pz - near; z <= pz + near; z++)
+                if (sources.Contains(acc.GetBlock(pos.Set(x, y, z), BlockLayersAccess.Fluid).Id)) return true;
+            return false;
         }
 
         static int Chunk(int block) => (int)Math.Floor(block / (double)ChunkSize);

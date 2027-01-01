@@ -5,8 +5,8 @@
   "authors": [
     "Chissi123"
   ],
-  "description": "Shows the compass direction and distance to the nearest high fertility soil and adds map waypoints. Alt+F toggles.",
-  "version": "1.1.1",
+  "description": "Shows the direction to the nearest high fertility soil and marks it on the map. Markers go away when the soil is gone.",
+  "version": "1.2.0",
   "side": "Client",
   "requiredOnClient": false,
   "requiredOnServer": false,

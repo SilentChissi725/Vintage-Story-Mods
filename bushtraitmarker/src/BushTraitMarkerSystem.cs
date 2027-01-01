@@ -1,12 +1,10 @@
 using System;
-using System.Reflection;
+using System.Collections.Generic;
+using ChissiMarkers;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
-
-// NOTE: like Resin Marker, this avoids naming List<>/HashSet<>/Dictionary<>, because
-// the in-game source compiler can fail with CS0012 on them.
 
 namespace BushTraitMarker
 {
@@ -46,8 +44,10 @@ namespace BushTraitMarker
                        MustHave = new[] { "strongrooted" }, MinGood = 1, MaxBad = 0 },
             new Tier { Name = "All 4 bad", Color = "#FF0000", Opacity = 170, MinBad = 4 }
         };
+        public bool Highlights = true;
         // bushes with all of these (and a color mark) also get a map waypoint
         public bool Waypoints = true;
+        public bool RemoveOldWaypoints = true;
         public string[] WaypointTraits = { "heavybearer", "strongrooted" };
         // Bushes grown from cuttings, and the cuttings themselves. Off: only wild bushes are marked
         public bool HighlightPlanted = false;
@@ -117,17 +117,18 @@ namespace BushTraitMarker
         const int DownY = 16;
         const int UpY = 24;
         const int HighlightSlot = 4218;
+        const int Group = 16;       // one marker per group of bushes
 
         ICoreClientAPI capi;
         BushConfig config = new BushConfig();
-        Waypoints waypoints;
+        MarkerBook markers;
         string configStamp;
         bool configError;
         bool[] isBush;              // indexed by block id
         bool[] isPlanted;           // indexed by block id
         bool configSaved;
-        MethodInfo highlightMethod;
-        Type posListType, intListType;
+        bool showing;               // highlights are on screen
+        int nextCheck;
 
         public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Client;
 
@@ -150,32 +151,37 @@ namespace BushTraitMarker
                 if (IsFruitingBush(b)) { isBush[b.BlockId] = true; isPlanted[b.BlockId] = IsPlanted(b); found++; }
             }
 
-            foreach (MethodInfo m in typeof(IWorldAccessor).GetMethods())
+            if (found == 0)
             {
-                if (m.Name != "HighlightBlocks") continue;
-                ParameterInfo[] ps = m.GetParameters();
-                if (ps.Length >= 6 && ps[3].ParameterType.IsGenericType
-                    && ps[3].ParameterType.GetGenericArguments()[0] == typeof(int))
-                {
-                    highlightMethod = m;
-                    posListType = ps[2].ParameterType;
-                    intListType = ps[3].ParameterType;
-                    break;
-                }
-            }
-
-            if (highlightMethod == null || found == 0)
-            {
-                capi.Logger.Warning("[bushtraitmarker] could not set up (highlight method found: "
-                    + (highlightMethod != null) + ", bush block types: " + found + ")");
+                capi.Logger.Warning("[bushtraitmarker] this game has no fruiting bushes, nothing to mark");
                 return;
             }
             capi.Logger.Notification("[bushtraitmarker] tracking " + found + " bush block types");
 
-            waypoints = new Waypoints(capi, "bushtraitmarker");
+            markers = new MarkerBook(capi, "bushtraitmarker");
             ReloadConfig(0);
+            AddSettings();
             capi.Event.RegisterGameTickListener(ReloadConfig, 3000);
             capi.Event.RegisterGameTickListener(Scan, 1000);
+            capi.Event.RegisterGameTickListener(CheckOldMarkers, 1000);
+        }
+
+        void AddSettings()
+        {
+            var s = new MarkerSettings(capi, "bushtraitmarker", "Berry bushes");
+            s.Switch("highlights", "Highlight bushes", "The colored blocks on bushes whose traits match your tiers.",
+                () => config.Highlights, on => { config.Highlights = on; SaveConfig(); });
+            s.Standard(markers, "bushes", "berry bushes with good traits", "the bush is gone",
+                () => config.Waypoints, on => { config.Waypoints = on; SaveConfig(); },
+                () => config.RemoveOldWaypoints, on => { config.RemoveOldWaypoints = on; SaveConfig(); });
+            s.Switch("planted", "Also highlight planted bushes", "Bushes grown from cuttings, and the cuttings.",
+                () => config.HighlightPlanted, on => { config.HighlightPlanted = on; SaveConfig(); });
+        }
+
+        // Not while the file has a typo: that would overwrite what the player is editing
+        void SaveConfig()
+        {
+            if (!configError) capi.StoreModConfig(config, ConfigFile);
         }
 
         static bool IsFruitingBush(Block b)
@@ -284,8 +290,15 @@ namespace BushTraitMarker
             int radius = GameMath.Clamp(config.Radius, 4, 64);
             Tier[] tiers = config.Tiers;
 
-            System.Collections.IList posList = (System.Collections.IList)Activator.CreateInstance(posListType);
-            System.Collections.IList colList = (System.Collections.IList)Activator.CreateInstance(intListType);
+            if (!config.Highlights && showing)
+            {
+                capi.World.HighlightBlocks(player, HighlightSlot, new List<BlockPos>(), new List<int>());
+                showing = false;
+            }
+            if (!config.Highlights && !config.Waypoints) return;
+
+            var posList = new List<BlockPos>();
+            var colList = new List<int>();
 
             bool waypointSent = false;   // one per pass, so chat is not flooded
 
@@ -298,7 +311,7 @@ namespace BushTraitMarker
                 bool planted = isPlanted[id];
                 if (planted && !config.HighlightPlanted && !config.WaypointsForPlanted) continue;
 
-                BlockPos pos = new BlockPos(x, y, z);
+                BlockPos pos = new BlockPos(x, y, z, 0);
                 string[] traits = ReadTraits(pos);
                 int tier = TraitFilter.FindTier(traits, tiers);
                 if (tier < 0) continue;
@@ -311,23 +324,50 @@ namespace BushTraitMarker
 
                 if (planted && !config.WaypointsForPlanted) continue;
                 if (!config.Waypoints || waypointSent || !TraitFilter.HasAll(traits, config.WaypointTraits)) continue;
-                string name = "Bush: " + tiers[tier].Name;
-                if (waypoints.Has(name, x, z, 16)) continue;   // one marker per group of bushes
+                string name = MarkerName(tiers[tier]);
+                if (markers.Has(name, x, z, Group)) continue;   // one marker per group of bushes
                 string hex = (tiers[tier].Color ?? "").TrimStart('#');
-                waypoints.Add(name, x, y, z, "star1", "#" + (hex.Length == 6 ? hex : "30C030"));
+                markers.Add(name, x, y, z, "star1", "#" + (hex.Length == 6 ? hex : "30C030"));
                 waypointSent = true;
             }
 
-            ParameterInfo[] ps = highlightMethod.GetParameters();
-            object[] args = new object[ps.Length];
-            args[0] = player;
-            args[1] = HighlightSlot;
-            args[2] = posList;
-            args[3] = colList;
-            args[4] = EnumHighlightBlocksMode.Absolute;
-            args[5] = EnumHighlightShape.Arbitrary;
-            for (int i = 6; i < ps.Length; i++) args[i] = ps[i].DefaultValue;
-            highlightMethod.Invoke(capi.World, args);
+            if (!config.Highlights) return;
+            capi.World.HighlightBlocks(player, HighlightSlot, posList, colList);
+            showing = true;
+        }
+
+        static string MarkerName(Tier tier) => "Bush: " + tier.Name;
+
+        // Looks at one nearby marker per call
+        void CheckOldMarkers(float dt)
+        {
+            if (!config.RemoveOldWaypoints || configError) return;
+            List<Placed> near = markers.Near(64);
+            if (near.Count == 0) return;
+            Placed p = near[nextCheck++ % near.Count];
+            int y = markers.HeightOf(p);
+            if (y < 0 || !MarkerBook.Loaded(capi, p.X - Group, p.X + Group, y - 20, y + 20, p.Z - Group, p.Z + Group)) return;
+            markers.Report(p, BushLeft(p, y), 3);
+        }
+
+        // Is there still a bush near the marker that would get the same marker?
+        bool BushLeft(Placed p, int py)
+        {
+            IBlockAccessor acc = capi.World.BlockAccessor;
+            for (int x = p.X - Group; x <= p.X + Group; x++)
+            for (int z = p.Z - Group; z <= p.Z + Group; z++)
+            for (int y = Math.Max(1, py - 20); y <= Math.Min(acc.MapSizeY - 1, py + 20); y++)
+            {
+                int id = acc.GetBlockId(x, y, z);
+                if (id <= 0 || id >= isBush.Length || !isBush[id]) continue;
+                if (isPlanted[id] && !config.WaypointsForPlanted) continue;
+                BlockPos pos = new BlockPos(x, y, z, 0);
+                if (acc.GetBlockEntity(pos) == null) return true;       // its traits haven't arrived yet
+                string[] traits = ReadTraits(pos);
+                int tier = TraitFilter.FindTier(traits, config.Tiers);
+                if (tier >= 0 && TraitFilter.HasAll(traits, config.WaypointTraits) && MarkerName(config.Tiers[tier]) == p.Name) return true;
+            }
+            return false;
         }
     }
 }

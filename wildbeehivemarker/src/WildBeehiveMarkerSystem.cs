@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using ChissiMarkers;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
@@ -7,6 +9,8 @@ namespace WildBeehiveMarker
 {
     public class HiveConfig
     {
+        public bool Markers = true;
+        public bool RemoveOldMarkers = true;
         public int Radius = 100;            // blocks, only in areas your game has loaded
         public string Color = "#FFD000";
         public string Icon = "bee";         // falls back to a circle if the game has no such icon
@@ -17,10 +21,11 @@ namespace WildBeehiveMarker
         const string ConfigFile = "wildbeehivemarker.json";
         const string MarkerName = "Wild beehive";
         const int SameHive = 1;             // blocks
+        const int ChunkSize = 32;
 
         ICoreClientAPI capi;
         HiveConfig config = new HiveConfig();
-        Waypoints waypoints;
+        MarkerBook markers;
         string icon = "circle", color = "#FFD000";
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
@@ -31,10 +36,14 @@ namespace WildBeehiveMarker
             LoadConfig();
             api.Event.LevelFinalize += () =>
             {
-                icon = FindIcon(config.Icon);
-                color = CheckColor(config.Color);
-                waypoints = new Waypoints(api, "wildbeehivemarker");
+                icon = MapIcons.Find(api, config.Icon);
+                color = MapIcons.Color(config.Color, "#FFD000");
+                markers = new MarkerBook(api, "wildbeehivemarker");
+                new MarkerSettings(api, "wildbeehivemarker", "Wild beehives").Standard(markers, "beehives", "wild beehives", "the hive is gone",
+                    () => config.Markers, on => { config.Markers = on; SaveConfig(); },
+                    () => config.RemoveOldMarkers, on => { config.RemoveOldMarkers = on; SaveConfig(); });
                 api.Event.RegisterGameTickListener(Scan, 2000);
+                api.Event.RegisterGameTickListener(CheckOldMarkers, 2000);
             };
         }
 
@@ -42,8 +51,8 @@ namespace WildBeehiveMarker
         {
             try
             {
-                config = capi.LoadModConfig<HiveConfig>(ConfigFile);
-                if (config == null) capi.StoreModConfig(config = new HiveConfig(), ConfigFile);
+                config = capi.LoadModConfig<HiveConfig>(ConfigFile) ?? new HiveConfig();
+                SaveConfig();       // so settings added by an update show up in the file
             }
             catch (Exception e)
             {
@@ -52,23 +61,7 @@ namespace WildBeehiveMarker
             }
         }
 
-        string FindIcon(string wanted)
-        {
-            foreach (IAsset asset in capi.Assets.GetMany("textures/icons/worldmap/", null, false))
-            {
-                string name = asset.Name.Split('.')[0];
-                int dash = name.IndexOf('-');
-                if (dash > 0 && int.TryParse(name.Substring(0, dash), out _)) name = name.Substring(dash + 1);
-                if (name == wanted) return wanted;
-            }
-            return "circle";
-        }
-
-        static string CheckColor(string hex)
-        {
-            hex = (hex ?? "").TrimStart('#');
-            return hex.Length == 6 && int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out _) ? "#" + hex : "#FFD000";
-        }
+        void SaveConfig() => capi.StoreModConfig(config, ConfigFile);
 
         // Wild hives are "wildbeehive-..." (hanging) or "wildbeehive-inlog-..." (inside a trunk). Skeps are "skep-...".
         public static bool IsWildHive(string path) => path != null && path.StartsWith("wildbeehive");
@@ -76,7 +69,7 @@ namespace WildBeehiveMarker
         void Scan(float dt)
         {
             var player = capi.World.Player;
-            if (player?.Entity == null) return;
+            if (player?.Entity == null || !config.Markers) return;
 
             var acc = capi.World.BlockAccessor;
             BlockPos p = player.Entity.Pos.AsBlockPos;
@@ -97,8 +90,8 @@ namespace WildBeehiveMarker
                         BlockPos pos = be?.Pos;
                         if (pos == null || Math.Abs(pos.X - p.X) > radius || Math.Abs(pos.Z - p.Z) > radius) continue;
                         if (!IsWildHive(acc.GetBlock(pos)?.Code?.Path)) continue;
-                        if (waypoints.Has(MarkerName, pos.X, pos.Z, SameHive)) continue;
-                        waypoints.Add(MarkerName, pos.X, pos.Y, pos.Z, icon, color);
+                        if (markers.Has(MarkerName, pos.X, pos.Z, SameHive)) continue;
+                        markers.Add(MarkerName, pos.X, pos.Y, pos.Z, icon, color);
                         return;   // one per pass, so chat isn't flooded
                     }
                 }
@@ -106,7 +99,27 @@ namespace WildBeehiveMarker
             }
         }
 
-        const int ChunkSize = 32;
+        void CheckOldMarkers(float dt)
+        {
+            if (!config.RemoveOldMarkers) return;
+            foreach (Placed p in markers.Near(GameMath.Clamp(config.Radius, 8, 256)))
+            {
+                int y = markers.HeightOf(p);
+                if (y < 0 || !MarkerBook.Loaded(capi, p.X - 1, p.X + 1, y - 1, y + 1, p.Z - 1, p.Z + 1)) continue;
+                markers.Report(p, HiveAt(p.X, y, p.Z), 2);
+            }
+        }
+
+        bool HiveAt(int px, int py, int pz)
+        {
+            BlockPos pos = new BlockPos(0);
+            for (int x = px - 1; x <= px + 1; x++)
+            for (int y = py - 1; y <= py + 1; y++)
+            for (int z = pz - 1; z <= pz + 1; z++)
+                if (IsWildHive(capi.World.BlockAccessor.GetBlock(pos.Set(x, y, z))?.Code?.Path)) return true;
+            return false;
+        }
+
         static int Chunk(int block) => (int)Math.Floor(block / (double)ChunkSize);
     }
 }
