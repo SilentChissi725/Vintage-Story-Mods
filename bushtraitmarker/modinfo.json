@@ -5,8 +5,8 @@
   "authors": [
     "Chissi123"
   ],
-  "description": "Highlights wild berry bushes whose traits match your settings. Needs Vintage Story 1.22 or newer.",
-  "version": "1.6.0",
+  "description": "Highlights wild berry bushes whose traits match your settings and marks the best ones on the map.",
+  "version": "1.7.0",
   "side": "Client",
   "requiredOnClient": false,
   "requiredOnServer": false,
